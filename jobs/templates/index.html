@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BRS Jobs Workflow ({{ env_label }})</title>
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body data-db-name="{{ db_name }}">
+    <div class="header-bar">
+        <div class="title-group">
+            <div>
+                <div style="display: flex; align-items: center; gap: 0.55rem;">
+                    <h2>Active BRS Jobs</h2>
+                    <span class="{{ env_class }}">{{ env_label }}</span>
+                                        {% if app_version %}<span class="version-badge">v{{ app_version }}</span>{% endif %}
+                </div>
+                <p id="row-counter">Showing {{ rows|length }} of {{ rows|length }} active jobs &bull; {{ db_name }}</p>
+            </div>
+        </div>
+
+        <div class="controls-bar">
+            <div class="search-wrapper">
+                <input type="text" id="search-input" placeholder="Search job, contact, folder, town..." oninput="applyFilters()">
+                <button type="button" id="clear-search" onclick="clearSearch()" title="Clear search">&times;</button>
+            </div>
+            <a href="priority" class="filter-btn" style="text-decoration: none;">Priority</a>
+            <button type="button" id="deadline-filter-btn" class="filter-btn" onclick="toggleDeadlineFilter()">Deadlines Only</button>
+            <button type="button" id="overdue-filter-btn" class="filter-btn" onclick="toggleOverdueFilter()">Overdue Only</button>
+            <button type="button" class="export-btn" onclick="exportVisibleCSV()" title="Export currently visible rows to CSV">Export CSV</button>
+            <div class="sync-group">
+                <span id="last-sync" role="status" aria-live="polite">Updated just now</span>
+                <button type="button" class="refresh-btn" onclick="syncJobsFromServer(true)" title="Sync latest changes from database">Refresh</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Status Toast (Out of Document Flow) -->
+    <span id="status-msg" role="status" aria-live="polite"></span>
+
+    {% if error %}
+        <div class="error">
+            <strong>Database Error:</strong> {{ error }}
+        </div>
+    {% elif rows %}
+        <div class="table-wrapper">
+            <table id="jobs-table">
+                <thead>
+                    <tr>
+                        <th class="sticky-col-1" data-tip-title="Job Number" data-tip="Unique BRS project identifier.">Job No</th>
+                        <th class="sticky-col-2 sortable sort-asc" aria-sort="ascending" data-tip-title="Priority" data-tip="Sorted ascending by default; edit priority on the Priority page.">Priority</th>
+                        <th class="sticky-col-3" data-tip-title="Folder Name" data-tip="Folder name associated with the job.">Folder Name</th>
+                        <th data-tip-title="Start Date" data-tip="Date the job was opened and entered into active tracking.">Start Date</th>
+                        <th data-tip-title="Revision" data-tip="Plan or job revision number.">Rev</th>
+                        <th data-tip-title="Primary Contact" data-tip="Primary contact for the survey project.">Primary Contact</th>
+                        <th data-tip-title="Locus Address" data-tip="Physical street address or parcel location of the survey site.">Locus Addr</th>
+                        <th data-tip-title="Municipality" data-tip="Maine town or city where the property is located.">Town</th>
+                        <th data-tip-title="Target Deadline" data-tip="Client or regulatory due date. Highlighted amber within 7 days and red when overdue.">Deadline</th>
+                        <th class="center checkbox-header" data-tip-title="Drone Flight" data-tip="Aerial drone photogrammetry or orthomosaic flight required/completed.">Drone</th>
+                        <th class="center checkbox-header" data-tip-title="Wetlands Delineation" data-tip="Wetlands delineation, vernal pool assessment, or NRPA permitting required/completed.">Wetlands</th>
+                        <th class="center checkbox-header col-green" data-tip-title="Schedule Chris" data-tip="Field crew scheduling assigned to Chris.">FIELDWORK SCHED</th>
+                        <th class="center checkbox-header col-blue" data-tip-title="Research Department" data-tip="Initial deed, plan, and municipal tax map research.">Res Dept</th>
+                        <th class="center checkbox-header col-green" data-tip-title="Field Work" data-tip="On-site boundary, topographic, or stakeout field survey.">Field Work</th>
+                        <th class="center checkbox-header col-pink" data-tip-title="CAD Drafting" data-tip="Initial survey base map and boundary drafting in CAD.">CAD</th>
+                        <th class="center checkbox-header col-blue" data-tip-title="Research Dept (2nd Pass)" data-tip="Follow-up deed/abutter verification after initial field/CAD work.">Res Dept 2</th>
+                        <th class="center checkbox-header col-green" data-tip-title="Chris 2nd Visit" data-tip="Return field trip for missing monuments, ties, or verification.">FIELDWORK 2</th>
+                        <th class="center checkbox-header col-pink" data-tip-title="CAD Changes" data-tip="Drafting revisions incorporating follow-up field or research findings.">CAD Changes</th>
+                        <th class="center checkbox-header col-orange" data-tip-title="Review by Nick" data-tip="First PLS quality and boundary review by Nicholas.">Rev Nick</th>
+                        <th class="center checkbox-header" data-tip-title="Back to CAD / Research" data-tip="Returned to drafting or research for redline corrections.">RES/CAD RETURN</th>
+                        <th class="center checkbox-header col-orange" data-tip-title="Nicholas Review 2" data-tip="Second PLS sign-off review after redline corrections.">REVIEW BY NICK 2</th>
+                        <th class="center checkbox-header" data-tip-title="Preliminary Plan to Client" data-tip="Preliminary survey plan sent to client for review/approval.">CLIENT PRELIM</th>
+                        <th class="center checkbox-header" data-tip-title="Client Response" data-tip="Feedback or sign-off received from the client.">CLIENT RESPONSE</th>
+                        <th class="center checkbox-header" data-tip-title="Remove Preliminary Stamp" data-tip="Remove 'Preliminary' watermark/note and prepare final stamped plan.">Rem Prelim</th>
+                        <th class="center checkbox-header col-yellow" data-tip-title="Invoicing" data-tip="Final project invoice generated and sent to client.">Invoicing</th>
+                        <th class="center checkbox-header" data-tip-title="Finalize Plan" data-tip="Final PLS signature, seal, and PDF/plot production.">Finalize Plan</th>
+                        <th class="center checkbox-header" data-tip-title="Close Case in GIS" data-tip="Update parcel/job polygon status to closed in BRS GIS.">Close GIS</th>
+                        <th class="center checkbox-header" data-tip-title="3 Paper Copies" data-tip="Print and collate three physical copies for client/registry.">3 Copies</th>
+                        <th class="center checkbox-header col-yellow" data-tip-title="File with Registry" data-tip="Record final plan at the County Registry of Deeds.">File Registry</th>
+                        <th class="center checkbox-header" data-tip-title="Active Status" data-tip="Controls whether this job appears on the active tracker board.">Active</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% from 'workflow_columns.html' import bool_cols %}
+                    {% for row in rows %}
+                        <tr data-sid="{{ row['sid'] }}"
+                            data-search="{{ (row['job_no'] or '') ~ ' ' ~ (row['primary_contact'] or '') ~ ' ' ~ (row['rev_no'] or '') ~ ' ' ~ (row['folder_name'] or '') ~ ' ' ~ (row['locus_addr'] or '') ~ ' ' ~ (row['town'] or '') }}"
+                            data-has-deadline="{{ '1' if row['is_there_a_deadline'] else '0' }}">
+                            <td class="mono job-col sticky-col-1"><a href="priority?job={{ row['sid']|urlencode }}">{{ row['job_no'] if row['job_no'] is not none else '' }}</a></td>
+                            <td class="priority-col sticky-col-2"><span class="priority-select priority-badge" data-level="{{ row['priority'] if row['priority'] in range(1, 21) else '' }}">{{ row['priority'] if row['priority'] is not none else '' }}</span></td>
+                            <td class="folder-col truncate-cell sticky-col-3">{{ row['folder_name'] if row['folder_name'] is not none else '' }}</td>
+                            <td>
+                                <input type="date"
+                                       data-field="start_date"
+                                       data-original="{{ row['start_date'].strftime('%Y-%m-%d') if row['start_date'] else '' }}"
+                                       value="{{ row['start_date'].strftime('%Y-%m-%d') if row['start_date'] else '' }}"
+                                       onchange="updateField(this, {{ row['sid'] }}, 'start_date', this.value)">
+                            </td>
+                            <td class="mono">{{ row['rev_no'] if row['rev_no'] is not none else '' }}</td>
+                            <td class="client-col truncate-cell">{{ row['primary_contact'] if row['primary_contact'] is not none else '' }}</td>
+                            <td class="locus-col truncate-cell">{{ row['locus_addr'] if row['locus_addr'] is not none else '' }}</td>
+                            <td>{{ row['town'] if row['town'] is not none else '' }}</td>
+                            <td>
+                                <input type="date"
+                                       data-field="is_there_a_deadline"
+                                       class="{% if row['is_there_a_deadline'] %}has-deadline{% endif %}"
+                                       data-original="{{ row['is_there_a_deadline'].strftime('%Y-%m-%d') if row['is_there_a_deadline'] else '' }}"
+                                       value="{{ row['is_there_a_deadline'].strftime('%Y-%m-%d') if row['is_there_a_deadline'] else '' }}"
+                                       onchange="updateDeadline(this, {{ row['sid'] }}, this.value)">
+                            </td>
+
+                            {% for col, col_class in bool_cols %}
+                                {% if col != 'active' %}
+                                    <td class="center check-cell {{ col_class }} {% if row['highlighted_col'] == col %}highlighted{% endif %}"
+                                        data-col="{{ col }}"
+                                        onclick="handleCellClick(event, this, {{ row['sid'] }}, '{{ col }}')">
+                                        <input type="checkbox"
+                                               data-field="{{ col }}"
+                                               {% if row[col] %}checked{% endif %}
+                                               onchange="updateField(this, {{ row['sid'] }}, '{{ col }}', this.checked)">
+                                    </td>
+                                {% endif %}
+                            {% endfor %}
+
+                            <td class="center check-cell {% if row['highlighted_col'] == 'active' %}highlighted{% endif %}"
+                                data-col="active"
+                                onclick="handleCellClick(event, this, {{ row['sid'] }}, 'active')">
+                                <input type="checkbox"
+                                       data-field="active"
+                                       {% if row['active'] %}checked{% endif %}
+                                       onchange="updateField(this, {{ row['sid'] }}, 'active', this.checked)">
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No active jobs found.</p>
+    {% endif %}
+
+    <!-- Floating Dark-Mode Column Tooltip -->
+    <div id="header-tooltip" role="tooltip">
+        <span class="tt-title" id="tt-title"></span>
+        <span id="tt-body"></span>
+    </div>
+    <div id="overflow-tooltip" role="tooltip"></div>
+
+    <!-- Dark-Mode Confirmation Modal -->
+    <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-icon">!</div>
+                <h3 id="confirm-modal-title" class="modal-title">Remove Job from Active Tracker?</h3>
+            </div>
+            <p id="confirm-modal-body" class="modal-body"></p>
+            <div class="modal-actions">
+                <button type="button" id="confirm-cancel-btn" class="modal-btn modal-btn-cancel">Cancel</button>
+                <button type="button" id="confirm-ok-btn" class="modal-btn modal-btn-confirm">Deactivate Job</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="static/deadline.js"></script>
+    <script src="static/app.js"></script>
+</body>
+</html>

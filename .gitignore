@@ -1,0 +1,9 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+
+/jobs/__pycache__
+/.vs
+/jobs/config.json
+/jobs/secret.key
+/jobs/web.config

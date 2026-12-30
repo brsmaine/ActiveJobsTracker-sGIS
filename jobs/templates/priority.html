@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Priority Jobs ({{ env_label }})</title>
+    <link rel="stylesheet" href="static/style.css">
+</head>
+<body data-server-time="{{ server_time if server_time is not none else '' }}" data-db-name="{{ db_name }}">
+    <div class="header-bar">
+        <div class="title-group">
+            <div>
+                <div style="display: flex; align-items: center; gap: 0.55rem;">
+                    <h2 id="priority-heading">Priority Jobs - All Active</h2>
+                    <span class="{{ env_class }}">{{ env_label }}</span>
+                                        {% if app_version %}<span class="version-badge">v{{ app_version }}</span>{% endif %}
+                </div>
+                <p id="priority-row-counter">Showing {{ rows|length }} of {{ rows|length }} active jobs &bull; {{ db_name }}</p>
+            </div>
+        </div>
+        <div class="controls-bar">
+            <a href="." class="filter-btn" style="text-decoration: none;">Back to Active Jobs</a>
+            <button type="button" id="invoicing-filter-btn" class="filter-btn" onclick="toggleInvoicingFilter()" aria-pressed="false" title="Showing all jobs; click to hide invoicing-highlighted jobs">Hide Invoicing</button>
+        </div>
+    </div>
+
+    <div id="linked-job-error" class="error" role="alert" hidden></div>
+
+    {% if error %}
+        <div class="error">
+            <strong>Database Error:</strong> {{ error }}
+        </div>
+    {% elif rows %}
+        <div class="table-wrapper">
+            <table id="priority-table">
+                <thead>
+                    <tr>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="0">job_no</button></th>
+                        <th class="sortable sort-asc" scope="col" aria-sort="ascending"><button type="button" class="sort-button" data-sort-column="1">priority</button></th>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="2">Status</button></th>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="3">folder_name</button></th>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="4">primary_contact</button></th>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="5">Notes</button></th>
+                        <th class="sortable" scope="col"><button type="button" class="sort-button" data-sort-column="6">Deadline</button></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% from 'workflow_columns.html' import bool_cols %}
+                    {% set status_colors = dict(bool_cols) %}
+                    {% set status_labels = {
+                        'active': 'ACTIVE',
+                        'drone': 'DRONE',
+                        'wetlands': 'WETLANDS',
+                        'schedule_chris': 'FIELDWORK SCHED',
+                        'res_dept': 'RES DEPT',
+                        'field_work': 'FIELD WORK',
+                        'cad': 'CAD',
+                        'res_dept_2': 'RES DEPT 2',
+                        'chris_2nd_visit': 'FIELDWORK 2',
+                        'cad_changes': 'CAD CHANGES',
+                        'review_by_nick': 'REV NICK',
+                        'back_to_cad_or_research': 'RES/CAD RETURN',
+                        'nicholas_review_2': 'REVIEW BY NICK 2',
+                        'prelim_to_client': 'CLIENT PRELIM',
+                        'response_client': 'CLIENT RESPONSE',
+                        'remove_prelim': 'REM PRELIM',
+                        'invoicing': 'INVOICING',
+                        'finalize_plan': 'FINALIZE PLAN',
+                        'close_case_gis': 'CLOSE GIS',
+                        'three_copies': '3 COPIES',
+                        'file_w_registry': 'FILE REGISTRY'
+                    } %}
+                    {% for row in rows %}
+                        <tr data-sid="{{ row['sid'] }}">
+                            <td class="job-col"><a href="./?job={{ row['sid']|urlencode }}">{{ row['job_no'] }}</a></td>
+                            <td>
+                                <select class="owner-select priority-select" aria-label="Priority for job {{ row['job_no'] }}" data-sid="{{ row['sid'] }}" data-original="{{ row['priority'] if row['priority'] is not none else '' }}" data-level="{{ row['priority'] if row['priority'] in priority_levels else '' }}">
+                                    <option value="" {% if row['priority'] is none %}selected{% endif %}>N/A</option>
+                                    {% if row['priority'] is not none and row['priority'] not in priority_levels %}
+                                        <option value="{{ row['priority'] }}" data-legacy selected>Current: {{ row['priority'] }}</option>
+                                    {% endif %}
+                                    {% for level in priority_levels %}
+                                        <option value="{{ level }}" {% if row['priority'] == level %}selected{% endif %}>{{ level }}</option>
+                                    {% endfor %}
+                                </select>
+                                <span class="priority-message" role="status" aria-live="polite"></span>
+                            </td>
+                            <td data-sort-value="{{ row['status'] or '' }}">{% if row['status'] %}<span class="status-badge {{ status_colors.get(row['status'], '') }}">{{ status_labels.get(row['status'], row['status']|upper) }}</span>{% else %}—{% endif %}</td>
+                            <td>{{ row['folder_name'] or '' }}</td>
+                            <td>{{ row['primary_contact'] or '' }}</td>
+                            {% set has_notes = (row['notes'] or '')|trim %}
+                            <td><button type="button" class="filter-btn notes-button" aria-label="Notes for job {{ row['job_no'] }}: {{ 'note age unknown' if has_notes else 'no notes' }}" data-sid="{{ row['sid'] }}" data-job-no="{{ row['job_no'] }}" data-notes="{{ (row['notes'] or '')|tojson|forceescape }}" data-note-timestamp="{{ row['note_timestamp'] if row['note_timestamp'] is not none else '' }}">Notes</button></td>
+                            <td>
+                                <input type="date" data-field="is_there_a_deadline"
+                                       aria-label="Deadline for job {{ row['job_no'] }}"
+                                       data-original="{{ row['is_there_a_deadline'].strftime('%Y-%m-%d') if row['is_there_a_deadline'] else '' }}"
+                                       value="{{ row['is_there_a_deadline'].strftime('%Y-%m-%d') if row['is_there_a_deadline'] else '' }}">
+                                <span class="priority-message" role="status" aria-live="polite"></span>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p>No active jobs found.</p>
+    {% endif %}
+
+    <dialog id="notes-dialog" class="notes-dialog" aria-labelledby="notes-title">
+        <form id="notes-form">
+            <h2 id="notes-title">Job Notes</h2>
+            <label for="notes-text">Previous notes</label>
+            <textarea id="notes-text" rows="8" readonly></textarea>
+            <label for="new-note">New note (timestamp added on save)</label>
+            <textarea id="new-note" rows="5"></textarea>
+            <p id="notes-error" role="alert" hidden></p>
+            <p id="notes-status" role="status" aria-live="polite"></p>
+            <div class="modal-actions">
+                <button type="button" id="notes-close" class="modal-btn modal-btn-cancel">Close</button>
+                <button type="submit" id="notes-save" class="modal-btn modal-btn-cancel">Save</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="static/deadline.js" defer></script>
+    <script src="static/priority.js" defer></script>
+</body>
+</html>
